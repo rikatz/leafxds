@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  detect:
+    name: Detect Go code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      has-go-code: ${{ steps.check.outputs.has-go-code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        name: Check for go.mod and Go files
+        # go vet, go test, govulncheck and golangci-lint all fail on a module with no packages.
+        run: |
+          if [ -f go.mod ] && [ -n "$(git ls-files -- '*.go')" ]; then
+            echo "has-go-code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-go-code=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No go.mod or no Go files yet; Go checks are skipped"
+          fi
+
+  go:
+    name: Go
+    needs: detect
+    if: needs.detect.outputs.has-go-code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check go mod tidy
+        run: |
+          go mod tidy
+          if [ -n "$(git status --porcelain -- go.mod go.sum)" ]; then
+            git diff -- go.mod go.sum
+            echo "::error::go mod tidy changed go.mod or go.sum; run it and commit the result"
+            exit 1
+          fi
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+
+  docs:
+    name: Markdown relative links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check relative links in Markdown files
+        run: python3 -I .github/scripts/check-markdown-links.py
