@@ -1,0 +1,40 @@
+# Compiled binaries and test binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Coverage and profiling output
+*.out
+coverage.*
+*.coverprofile
+*.prof
+
+# Build and release output
+/bin/
+/dist/
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Local scratch material
+.research-scratch/
